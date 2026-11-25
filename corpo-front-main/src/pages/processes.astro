@@ -1,0 +1,198 @@
+---
+export const prerender = false;
+/**
+ * Vista 2 — Procesos (bitácora de auditoría).
+ */
+import System from '../layouts/system.astro';
+import AccessDenied from '../components/AccessDenied.astro';
+import { userFromCookie, can } from '../data/users';
+
+const user = userFromCookie(Astro.request.headers.get('cookie'));
+if (!user) return Astro.redirect('/');
+
+const allowed = can(user.role, 'procesos');
+
+// Datos predefinidos (mock)
+const processes: {
+	date: string;
+	user: string;
+	module: string;
+	action: string;
+	item: string;
+	result: 'Éxito' | 'Fallo';
+	before?: string;
+	after?: string;
+}[] = [
+	{
+		date: '05/11 09:12',
+		user: 'A. Ríos',
+		module: 'Usuarios',
+		action: 'Cambio de permiso',
+		item: 'lledesma',
+		result: 'Éxito',
+		before: 'Técnico — solo lectura',
+		after: 'Técnico — crear/editar movimientos',
+	},
+	{
+		date: '05/11 08:41',
+		user: '—',
+		module: 'Autenticación',
+		action: 'Intento de acceso',
+		item: 'cuenta "lledesma"',
+		result: 'Fallo',
+	},
+	{
+		date: '05/11 08:30',
+		user: 'L. Ledesma',
+		module: 'Movimientos',
+		action: 'Traslado',
+		item: 'MON-2210',
+		result: 'Éxito',
+		before: 'Ubicación: Depósito A',
+		after: 'Ubicación: Oficina 3B',
+	},
+	{
+		date: '04/11 17:55',
+		user: 'A. Ríos',
+		module: 'Movimientos',
+		action: 'Alta de bien',
+		item: 'SLL-0087',
+		result: 'Éxito',
+	},
+];
+---
+<System>
+	{
+		allowed ? (
+			<>
+				<h1>Procesos</h1>
+				<p class="sub">
+					Registro cronológico e inmutable de las acciones del sistema. Los registros
+					no se pueden editar ni eliminar.
+				</p>
+
+				<form class="card filters" aria-label="Filtros de búsqueda">
+					<div class="field">
+						<label for="f-usuario">Usuario</label>
+						<select id="f-usuario">
+							<option value="">Todos</option>
+							<option>A. Ríos</option>
+							<option>L. Ledesma</option>
+						</select>
+					</div>
+					<div class="field">
+						<label for="f-modulo">Módulo</label>
+						<select id="f-modulo">
+							<option value="">Todos</option>
+							<option>Usuarios</option>
+							<option>Movimientos</option>
+							<option>Autenticación</option>
+						</select>
+					</div>
+					<div class="field">
+						<label for="f-desde">Desde</label>
+						<input id="f-desde" type="date" />
+					</div>
+					<div class="field">
+						<label for="f-hasta">Hasta</label>
+						<input id="f-hasta" type="date" />
+					</div>
+					<div class="field">
+						<label for="f-busqueda">Buscar</label>
+						<input id="f-busqueda" type="search" placeholder="Elemento, acción…" />
+					</div>
+					<button type="submit" class="btn btn-primary align-end">Filtrar</button>
+				</form>
+
+				<div class="card">
+					<div class="table-wrap">
+						<table class="table">
+							<thead>
+								<tr>
+									<th scope="col">Fecha</th>
+									<th scope="col">Usuario</th>
+									<th scope="col">Módulo</th>
+									<th scope="col">Acción</th>
+									<th scope="col">Elemento</th>
+									<th scope="col">Resultado</th>
+								</tr>
+							</thead>
+							<tbody>
+								{processes.map((process) => (
+									<>
+										<tr>
+											<td>{process.date}</td>
+											<td>{process.user}</td>
+											<td>{process.module}</td>
+											<td>
+												{process.action}
+												{process.before && (
+													<details class="detail">
+														<summary>Ver cambio</summary>
+														<p class="change">
+															<del>{process.before}</del>
+														</p>
+														<p class="change">
+															<ins>{process.after}</ins>
+														</p>
+													</details>
+												)}
+											</td>
+											<td>{process.item}</td>
+											<td>
+												<span class={`badge ${process.result === 'Éxito' ? 'success' : 'danger'}`}>
+													{process.result}
+												</span>
+											</td>
+										</tr>
+									</>
+								))}
+							</tbody>
+						</table>
+					</div>
+					<nav class="pagination" aria-label="Paginación de procesos">
+						<span>Página 1 de 24 · 4 de 231 registros</span>
+						<span class="buttons">
+							<button type="button" class="btn" disabled>Anterior</button>
+							<button type="button" class="btn">Siguiente</button>
+						</span>
+					</nav>
+				</div>
+			</>
+		) : (
+			<AccessDenied section="Procesos" />
+		)
+	}
+</System>
+
+<style>
+	.filters {
+		display: grid;
+		gap: 0.75rem;
+		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		margin-bottom: 1rem;
+	}
+
+	.align-end {
+		align-self: end;
+	}
+
+	.detail {
+		margin-top: 0.35rem;
+		font-size: 0.82rem;
+	}
+
+	.detail summary {
+		color: var(--accent);
+		cursor: pointer;
+	}
+
+	.detail p {
+		margin: 0.3rem 0 0;
+	}
+
+	.buttons {
+		display: inline-flex;
+		gap: 0.5rem;
+	}
+</style>

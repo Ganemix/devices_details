@@ -1,0 +1,169 @@
+---
+import Layout from "../layouts/Layout.astro";
+
+// Datos de ejemplo (luego vendrán de una fuente externa como JSON/API)
+// Regla de presentación:
+// - No mostrar campos sin valor/inexistentes.
+// - Si una sección queda sin campos con datos, mostrar "Sin datos".
+const secciones = [
+	{
+		titulo: "Identificación",
+		campos: [
+			{ etiqueta: "Módulo", valor: "Módulo 8" },
+			{ etiqueta: "Departamento", valor: "Informática (DTIC)" },
+			{ etiqueta: "Área", valor: "Infraestructura y Redes" },
+			{ etiqueta: "Tipo de equipo", valor: "PC" },
+			{ etiqueta: "Clasificación de bien", valor: "BN" },
+			{ etiqueta: "Nº de bien", valor: "BN-4458577" },
+			{ etiqueta: "Nº original", valor: "BN-4458577" },
+			{ etiqueta: "Marca", valor: "Siragon" },
+			{ etiqueta: "Familia de procesador", valor: "Intel Pentium" },
+		],
+	},
+	{
+		titulo: "Equipo",
+		campos: [
+			{ etiqueta: "Procesador", valor: "Intel Pentium G2030" },
+			{ etiqueta: "Memoria (RAM)", valor: "DDR3: 4" },
+			{ etiqueta: "Almacenamiento", valor: "HDD: 500" },
+			{ etiqueta: "Sistema operativo", valor: "Windows 10" },
+			{ etiqueta: "Entrada de video", valor: "No aplica" },
+			{ etiqueta: "Puerto de entrada", valor: "No aplica" },
+		],
+	},
+	{
+		titulo: "Red",
+		campos: [
+			{ etiqueta: "IP", valor: "10.34.0.178" },
+			{ etiqueta: "MAC", valor: "B8-97-5A-95-DD-6B" },
+		],
+	},
+	{
+		titulo: "Gestión",
+		campos: [
+			{ etiqueta: "Responsable", valor: "Giovanni" },
+			{ etiqueta: "Estado", valor: "Operativo" },
+			{ etiqueta: "Estado original", valor: "Operativa" },
+			{ etiqueta: "Fecha de registro", valor: "15/10/2026" },
+			{ etiqueta: "Observaciones", valor: "Sin observaciones" },
+		],
+	},
+];
+
+const tieneValor = (valor) => {
+	if (valor === null || valor === undefined) return false;
+	if (typeof valor === "string") return valor.trim() !== "";
+	return true;
+};
+
+const seccionesVisibles = secciones
+	.map((seccion) => ({
+		...seccion,
+		campos: seccion.campos.filter((campo) => tieneValor(campo.valor)),
+	}))
+	.filter((seccion) => seccion.titulo && seccion.titulo.trim() !== "");
+---
+
+<Layout title="Detalles del dispositivo">
+	<main>
+		<div class="contenedor">
+			<h1>Detalles del dispositivo</h1>
+
+			{seccionesVisibles.map((seccion) => (
+				<section class="recuadro" aria-label={seccion.titulo}>
+					<h2>{seccion.titulo}</h2>
+					{seccion.campos.length > 0 ? (
+						<dl class="grid-campos">
+							{seccion.campos.map((campo) => (
+								<div class="campo">
+									<dt>{campo.etiqueta}</dt>
+									<dd>{campo.valor}</dd>
+								</div>
+							))}
+						</dl>
+					) : (
+						<p class="sin-datos">Sin datos</p>
+					)}
+				</section>
+			))}
+		</div>
+	</main>
+</Layout>
+
+<style>
+	main {
+		min-height: 100vh;
+		display: flex;
+		justify-content: center;
+		align-items: flex-start;
+		padding: 2rem 0;
+		box-sizing: border-box;
+	}
+
+	.contenedor {
+		width: 60vw;
+		min-width: 320px;
+		max-width: 1100px;
+	}
+
+	h1 {
+		margin: 0 0 1rem;
+		font-size: 1.75rem;
+	}
+
+	.recuadro {
+		background: #fff;
+		border: 1px solid #d1d5db;
+		border-radius: 8px;
+		padding: 1rem 1.25rem;
+		margin-bottom: 1rem;
+	}
+
+	.recuadro h2 {
+		margin: 0 0 0.75rem;
+		font-size: 1.1rem;
+		border-bottom: 1px solid #e5e7eb;
+		padding-bottom: 0.5rem;
+	}
+
+	.grid-campos {
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem 1.25rem;
+	}
+
+	.campo {
+		display: grid;
+		gap: 0.2rem;
+	}
+
+	dt {
+		font-weight: 600;
+		font-size: 0.9rem;
+		color: #374151;
+	}
+
+	dd {
+		margin: 0;
+		font-size: 0.98rem;
+		color: #111827;
+		word-break: break-word;
+	}
+
+	.sin-datos {
+		margin: 0;
+		color: #6b7280;
+		font-style: italic;
+	}
+
+	@media (max-width: 900px) {
+		.contenedor {
+			width: 92vw;
+		}
+
+		.grid-campos {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

@@ -1,0 +1,1053 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "corpo-back API",
+    "description": "API REST corporativa para gestión de inventario, estructura organizacional y seguridad de usuarios, construida sobre CodeIgniter 4 y PostgreSQL.\n\n### Convenciones y Arquitectura\n- **Autenticación**: Basada en tokens stateless JWT (`Bearer <token>`).\n- **Formato Estándar de Respuesta**: Todas las respuestas siguen el sobre estandarizado `ApiResponseTrait` (`status`, `message`, `data`, `errors`).\n- **Códigos HTTP Semánticos**: `200 OK`, `201 Created`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`, `422 Unprocessable Entity`, `500 Internal Server Error`.\n- **Auditoría Global**: Toda mutación (`POST`, `PUT`, `DELETE`) en endpoints protegidos queda registrada en la bitácora inmutable (`security.user_audit`).",
+    "version": "1.0.0",
+    "contact": {
+      "name": "Equipo de Desarrollo corpo-back"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Servidor Local de Desarrollo (Docker Compose)"
+    }
+  ],
+  "tags": [
+    { "name": "Health", "description": "Diagnóstico y salud del servicio y base de datos" },
+    { "name": "Auth", "description": "Autenticación de usuarios y sesión activa con JWT" },
+    { "name": "Organization - Modules", "description": "Módulos de alto nivel de la empresa" },
+    { "name": "Organization - Departments", "description": "Departamentos asociados a módulos organizacionales" },
+    { "name": "Organization - Coordinations", "description": "Coordinaciones dependientes de departamentos" },
+    { "name": "Security - Roles", "description": "Gestión de roles y permisos atómicos CRUD" },
+    { "name": "Security - Users", "description": "Gestión de usuarios operadores y credenciales" },
+    { "name": "Security - Preferences", "description": "Preferencias de interfaz y navegación del usuario autenticado" },
+    { "name": "Security - Audit Logs", "description": "Bitácora inmutable de eventos HTTP y mutaciones" },
+    { "name": "Inventory - Brands", "description": "Marcas de equipos y componentes de hardware" },
+    { "name": "Inventory - Categories", "description": "Categorías de equipos (Laptops, Servidores, Switches, etc.)" },
+    { "name": "Inventory - Devices", "description": "Equipos físicos y especificaciones técnicas atómicas" }
+  ],
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Verificar salud del sistema y conexión a PostgreSQL",
+        "description": "Comprueba el estado de la aplicación, el entorno y la conectividad con la base de datos PostgreSQL.",
+        "responses": {
+          "200": {
+            "description": "Servicio saludable y conectado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                "example": {
+                  "status": "success",
+                  "message": "Servicio disponible y base de datos conectada",
+                  "data": {
+                    "service": "corpo-back",
+                    "environment": "development",
+                    "database": "connected",
+                    "timestamp": "2026-11-06T09:30:00-04:00"
+                  },
+                  "errors": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error al conectar con la base de datos",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Iniciar sesión y obtener token JWT",
+        "description": "Valida las credenciales contra `security.app_user` (Bcrypt) y genera un token JWT con el perfil y permisos del usuario.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Autenticación exitosa",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SuccessEnvelope" },
+                "example": {
+                  "status": "success",
+                  "message": "Inicio de sesión exitoso",
+                  "data": {
+                    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                    "expires_in": 28800,
+                    "token_type": "Bearer",
+                    "user": {
+                      "uuid": "4e72be68-5273-455c-a517-57849e7bdf51",
+                      "email": "admin@corpo.com",
+                      "full_name": "Administrador Principal",
+                      "role": "Administrador",
+                      "permissions": {
+                        "can_create": true,
+                        "can_read": true,
+                        "can_update": true,
+                        "can_delete": true
+                      }
+                    }
+                  },
+                  "errors": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credenciales inválidas o usuario inactivo",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+                "example": {
+                  "status": "error",
+                  "message": "Credenciales inválidas o usuario inactivo",
+                  "data": null,
+                  "errors": null
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error de validación en los campos requeridos",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Obtener perfil del usuario autenticado",
+        "description": "Devuelve la información de identidad, rol y permisos derivados del token JWT activo.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Perfil recuperado",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SuccessEnvelope" },
+                "example": {
+                  "status": "success",
+                  "message": "Usuario autenticado",
+                  "data": {
+                    "uuid": "4e72be68-5273-455c-a517-57849e7bdf51",
+                    "email": "admin@corpo.com",
+                    "full_name": "Administrador Principal",
+                    "role": "Administrador",
+                    "permissions": {
+                      "can_create": true,
+                      "can_read": true,
+                      "can_update": true,
+                      "can_delete": true
+                    }
+                  },
+                  "errors": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token inválido, expirado o ausente",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/modules": {
+      "get": {
+        "tags": ["Organization - Modules"],
+        "summary": "Listar módulos organizacionales",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Listado de módulos",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SuccessEnvelope" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Organization - Modules"],
+        "summary": "Crear un nuevo módulo organizacional",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Operaciones y Logística" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Módulo creado exitosamente",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SuccessEnvelope" }
+              }
+            }
+          },
+          "422": {
+            "description": "Validación fallida",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorEnvelope" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/modules/{uuid}": {
+      "parameters": [
+        {
+          "name": "uuid",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+          "description": "UUID del módulo"
+        }
+      ],
+      "get": {
+        "tags": ["Organization - Modules"],
+        "summary": "Obtener detalle de un módulo",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalle del módulo", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Módulo no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Organization - Modules"],
+        "summary": "Actualizar módulo",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Operaciones y Cadena de Suministro" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Módulo actualizado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Módulo no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Organization - Modules"],
+        "summary": "Eliminar módulo (Soft delete)",
+        "description": "Elimina suavemente el módulo. Se bloquea con error 400 si tiene departamentos asociados.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Módulo eliminado exitosamente", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "400": { "description": "Restricción de integridad referencial violada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } },
+          "404": { "description": "Módulo no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/departments": {
+      "get": {
+        "tags": ["Organization - Departments"],
+        "summary": "Listar departamentos",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "module_fk",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "uuid" },
+            "description": "Filtrar por UUID de módulo"
+          }
+        ],
+        "responses": {
+          "200": { "description": "Listado de departamentos", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Organization - Departments"],
+        "summary": "Crear departamento",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "module_fk"],
+                "properties": {
+                  "name": { "type": "string", "example": "Infraestructura y Redes" },
+                  "module_fk": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Departamento creado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Módulo padre no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/departments/{uuid}": {
+      "parameters": [
+        {
+          "name": "uuid",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+          "description": "UUID del departamento"
+        }
+      ],
+      "get": {
+        "tags": ["Organization - Departments"],
+        "summary": "Obtener departamento con datos del módulo",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalle de departamento", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Departamento no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Organization - Departments"],
+        "summary": "Actualizar departamento",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "example": "Comunicaciones y Redes" },
+                  "module_fk": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Departamento actualizado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Departamento o módulo no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Organization - Departments"],
+        "summary": "Eliminar departamento (Soft delete)",
+        "description": "Bloqueado con 400 si tiene coordinaciones asociadas.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Departamento eliminado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "400": { "description": "Tiene coordinaciones asociadas", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } },
+          "404": { "description": "Departamento no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/coordinations": {
+      "get": {
+        "tags": ["Organization - Coordinations"],
+        "summary": "Listar coordinaciones",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "department_fk",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "uuid" },
+            "description": "Filtrar por departamento"
+          }
+        ],
+        "responses": {
+          "200": { "description": "Listado de coordinaciones", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Organization - Coordinations"],
+        "summary": "Crear coordinación",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "department_fk"],
+                "properties": {
+                  "name": { "type": "string", "example": "Soporte Técnico de Campo" },
+                  "department_fk": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Coordinación creada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Departamento no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/coordinations/{uuid}": {
+      "parameters": [
+        {
+          "name": "uuid",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "format": "uuid" },
+          "description": "UUID de la coordinación"
+        }
+      ],
+      "get": {
+        "tags": ["Organization - Coordinations"],
+        "summary": "Obtener detalle de coordinación con departamento y módulo",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalle de la coordinación", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Coordinación no encontrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Organization - Coordinations"],
+        "summary": "Actualizar coordinación",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "example": "Soporte Usuarios y Campo" },
+                  "department_fk": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Coordinación actualizada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Coordinación o departamento no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Organization - Coordinations"],
+        "summary": "Eliminar coordinación (Soft delete)",
+        "description": "Bloqueado con 400 si tiene equipos de inventario asignados.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Coordinación eliminada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "400": { "description": "Tiene equipos asignados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } },
+          "404": { "description": "Coordinación no encontrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "tags": ["Security - Roles"],
+        "summary": "Listar roles con sus permisos atómicos",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Listado de roles", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Security - Roles"],
+        "summary": "Crear rol con permisos atómicos",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Operador de Inventario" },
+                  "description": { "type": "string", "example": "Acceso a consulta y edición de equipos" },
+                  "can_create": { "type": "boolean", "default": false },
+                  "can_read": { "type": "boolean", "default": true },
+                  "can_update": { "type": "boolean", "default": false },
+                  "can_delete": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Rol y permisos creados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "422": { "description": "Nombre de rol inválido o duplicado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/roles/{uuid}": {
+      "parameters": [
+        { "name": "uuid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "UUID del rol" }
+      ],
+      "get": {
+        "tags": ["Security - Roles"],
+        "summary": "Obtener rol y permisos",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalle del rol", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Rol no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Security - Roles"],
+        "summary": "Actualizar rol y permisos",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "description": { "type": "string" },
+                  "can_create": { "type": "boolean" },
+                  "can_read": { "type": "boolean" },
+                  "can_update": { "type": "boolean" },
+                  "can_delete": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Rol actualizado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Rol no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Security - Roles"],
+        "summary": "Eliminar rol (Soft delete)",
+        "description": "Bloqueado con 400 si hay usuarios asignados a este rol.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Rol eliminado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "400": { "description": "Usuarios asignados al rol", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } },
+          "404": { "description": "Rol no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": ["Security - Users"],
+        "summary": "Listar usuarios registrados",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Listado de usuarios (sin hashes de contraseña)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Security - Users"],
+        "summary": "Registrar nuevo usuario",
+        "description": "Hashea la contraseña con Bcrypt y crea automáticamente sus preferencias de interfaz por defecto.",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["fk_rol", "full_name", "email", "password"],
+                "properties": {
+                  "fk_rol": { "type": "string", "format": "uuid" },
+                  "full_name": { "type": "string", "example": "Carlos Mendoza" },
+                  "email": { "type": "string", "format": "email", "example": "carlos@corpo.com" },
+                  "password": { "type": "string", "format": "password", "example": "ClaveSegura123*" },
+                  "is_active": { "type": "boolean", "default": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Usuario registrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "422": { "description": "Email duplicado o formato inválido", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/users/{uuid}": {
+      "parameters": [
+        { "name": "uuid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "UUID del usuario" }
+      ],
+      "get": {
+        "tags": ["Security - Users"],
+        "summary": "Obtener detalle de usuario con rol",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalle del usuario", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Usuario no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Security - Users"],
+        "summary": "Actualizar usuario",
+        "description": "Actualiza datos de perfil, estado activo o rol. Si se incluye password, se actualiza el hash.",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fk_rol": { "type": "string", "format": "uuid" },
+                  "full_name": { "type": "string" },
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "format": "password" },
+                  "is_active": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Usuario actualizado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Usuario no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Security - Users"],
+        "summary": "Eliminar usuario (Soft delete)",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Usuario eliminado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Usuario no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/preferences": {
+      "get": {
+        "tags": ["Security - Preferences"],
+        "summary": "Obtener preferencias del usuario autenticado",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Preferencias de UI", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Security - Preferences"],
+        "summary": "Actualizar preferencias del usuario autenticado",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "theme": { "type": "string", "example": "dark" },
+                  "layout": { "type": "string", "example": "expanded" },
+                  "navigation_collapsed": { "type": "boolean", "example": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Preferencias actualizadas", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/audit-logs": {
+      "get": {
+        "tags": ["Security - Audit Logs"],
+        "summary": "Consultar bitácora de auditoría inmutable",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "user_fk", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Filtrar por UUID de usuario ejecutor" },
+          { "name": "action", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Filtrar por acción HTTP (POST, PUT, DELETE)" }
+        ],
+        "responses": {
+          "200": { "description": "Listado de registros de auditoría", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/brands": {
+      "get": {
+        "tags": ["Inventory - Brands"],
+        "summary": "Listar marcas de equipos",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Listado de marcas", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Inventory - Brands"],
+        "summary": "Registrar nueva marca",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Dell" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Marca registrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "422": { "description": "Validación fallida", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/brands/{uuid}": {
+      "parameters": [
+        { "name": "uuid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "UUID de la marca" }
+      ],
+      "get": {
+        "tags": ["Inventory - Brands"],
+        "summary": "Obtener marca",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalle de marca", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Marca no encontrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Inventory - Brands"],
+        "summary": "Actualizar marca",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Dell Technologies" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Marca actualizada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Marca no encontrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Inventory - Brands"],
+        "summary": "Eliminar marca (Soft delete)",
+        "description": "Bloqueado con 400 si tiene equipos asignados.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Marca eliminada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "400": { "description": "Tiene equipos asignados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } },
+          "404": { "description": "Marca no encontrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "tags": ["Inventory - Categories"],
+        "summary": "Listar categorías de equipos",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Listado de categorías", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Inventory - Categories"],
+        "summary": "Registrar nueva categoría",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Laptop" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Categoría creada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "422": { "description": "Validación fallida", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/categories/{uuid}": {
+      "parameters": [
+        { "name": "uuid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "UUID de la categoría" }
+      ],
+      "get": {
+        "tags": ["Inventory - Categories"],
+        "summary": "Obtener categoría",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalle de categoría", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Categoría no encontrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Inventory - Categories"],
+        "summary": "Actualizar categoría",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Computador Portátil" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Categoría actualizada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Categoría no encontrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Inventory - Categories"],
+        "summary": "Eliminar categoría (Soft delete)",
+        "description": "Bloqueado con 400 si tiene equipos asignados.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Categoría eliminada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "400": { "description": "Tiene equipos asignados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } },
+          "404": { "description": "Categoría no encontrada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/devices": {
+      "get": {
+        "tags": ["Inventory - Devices"],
+        "summary": "Listar equipos con relaciones y especificaciones técnicas",
+        "description": "Retorna todos los equipos activos con los datos legibles de su marca, categoría, coordinación organizacional y el objeto anidado `detail` con las especificaciones técnicas de hardware y red.",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "category_fk", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Filtrar por categoría" },
+          { "name": "brand_fk", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Filtrar por marca" },
+          { "name": "coordination_fk", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Filtrar por coordinación" },
+          { "name": "search", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Búsqueda por serial o bien nacional" }
+        ],
+        "responses": {
+          "200": { "description": "Listado de equipos con detalles anidados", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Inventory - Devices"],
+        "summary": "Crear equipo físico y especificaciones técnicas (Transacción atómica)",
+        "description": "Inserta simultáneamente el registro en `inventory.device` y su detalle técnico en `inventory.device_detail` garantizando atomicidad mediante transacción de PostgreSQL.",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DeviceCreateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Equipo y especificaciones creadas exitosamente", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "422": { "description": "Error de validación (serial duplicado, FK inexistente, campos faltantes)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    },
+    "/api/v1/devices/{uuid}": {
+      "parameters": [
+        { "name": "uuid", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "UUID del equipo" }
+      ],
+      "get": {
+        "tags": ["Inventory - Devices"],
+        "summary": "Obtener detalle completo de un equipo",
+        "description": "Devuelve la información del equipo físico junto con sus relaciones y especificaciones técnicas completas (`detail`).",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Detalle del equipo", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Equipo no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Inventory - Devices"],
+        "summary": "Actualizar equipo y especificaciones técnicas (Transacción atómica)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DeviceUpdateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Equipo actualizado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Equipo no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } },
+          "422": { "description": "Validación fallida", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Inventory - Devices"],
+        "summary": "Eliminar equipo (Soft delete)",
+        "description": "Aplica borrado suave (`deleted_at`) sobre el registro del equipo.",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Equipo eliminado exitosamente", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SuccessEnvelope" } } } },
+          "404": { "description": "Equipo no encontrado", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorEnvelope" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Ingrese el token JWT obtenido en `/api/v1/auth/login`. Formato: `Bearer <token>`"
+      }
+    },
+    "schemas": {
+      "SuccessEnvelope": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "success" },
+          "message": { "type": "string", "example": "Operación realizada exitosamente" },
+          "data": { "type": "object", "nullable": true },
+          "errors": { "type": "null", "example": null }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "error" },
+          "message": { "type": "string", "example": "Detalle del error" },
+          "data": { "type": "null", "example": null },
+          "errors": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": { "type": "string" }
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "admin@corpo.com"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "example": "Admin123*"
+          }
+        }
+      },
+      "DeviceCreateRequest": {
+        "type": "object",
+        "required": ["serial", "fk_brand", "fk_category", "fk_coordination"],
+        "properties": {
+          "serial": { "type": "string", "example": "SN-LAT-2024-001" },
+          "bien_nacional": { "type": "string", "example": "BN-CORPO-0452", "nullable": true },
+          "fk_brand": { "type": "string", "format": "uuid" },
+          "fk_category": { "type": "string", "format": "uuid" },
+          "fk_coordination": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "enum": ["Operativo", "En Mantenimiento", "Dañado", "Desincorporado"], "default": "Operativo" },
+          "notes": { "type": "string", "example": "Equipo asignado a desarrollo", "nullable": true },
+          "detail": {
+            "type": "object",
+            "properties": {
+              "processor": { "type": "string", "example": "Intel Core i7-13700H" },
+              "ram_gb": { "type": "integer", "example": 32 },
+              "storage_type": { "type": "string", "example": "NVMe SSD" },
+              "storage_capacity_gb": { "type": "integer", "example": 1024 },
+              "mac_address": { "type": "string", "example": "00:1A:2B:3C:4D:5E" },
+              "ip_address": { "type": "string", "format": "ipv4", "example": "192.168.10.45" },
+              "network_ports": { "type": "integer", "example": 2 },
+              "power_supply_watts": { "type": "integer", "example": 650 }
+            }
+          }
+        }
+      },
+      "DeviceUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "serial": { "type": "string", "example": "SN-LAT-2024-001" },
+          "bien_nacional": { "type": "string", "example": "BN-CORPO-0452" },
+          "fk_brand": { "type": "string", "format": "uuid" },
+          "fk_category": { "type": "string", "format": "uuid" },
+          "fk_coordination": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "enum": ["Operativo", "En Mantenimiento", "Dañado", "Desincorporado"] },
+          "notes": { "type": "string" },
+          "detail": {
+            "type": "object",
+            "properties": {
+              "processor": { "type": "string" },
+              "ram_gb": { "type": "integer" },
+              "storage_type": { "type": "string" },
+              "storage_capacity_gb": { "type": "integer" },
+              "mac_address": { "type": "string" },
+              "ip_address": { "type": "string" },
+              "network_ports": { "type": "integer" },
+              "power_supply_watts": { "type": "integer" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

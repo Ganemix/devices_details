@@ -1,0 +1,41 @@
+---
+interface Props {
+	title?: string;
+}
+
+const { title = "Detalles del dispositivo" } = Astro.props;
+---
+
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{title}</title>
+	</head>
+	<body>
+		<slot />
+	</body>
+</html>
+
+<style>
+	:root {
+		color-scheme: light;
+	}
+
+	html,
+	body {
+		margin: 0;
+		padding: 0;
+		font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+		background: #f4f6f8;
+		color: #1f2937;
+	}
+
+	body {
+		min-height: 100vh;
+	}
+</style>

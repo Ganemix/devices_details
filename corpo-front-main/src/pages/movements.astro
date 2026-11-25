@@ -1,0 +1,175 @@
+---
+export const prerender = false;
+/**
+ * Vista 3 — Movimientos de bienes.
+ */
+import System from '../layouts/system.astro';
+import { userFromCookie, can } from '../data/users';
+
+const user = userFromCookie(Astro.request.headers.get('cookie'));
+if (!user) return Astro.redirect('/');
+
+const canRetire = can(user.role, 'movimientos', 'baja');
+const canExport = can(user.role, 'movimientos', 'exportar');
+
+// Datos predefinidos (mock)
+const assets: {
+	code: string;
+	detail: string;
+	location: string;
+	owner: string;
+	status: 'Asignado' | 'En depósito' | 'En traslado' | 'De baja';
+}[] = [
+	{ code: 'NB-1042', detail: 'Notebook Dell Latitude', location: 'Oficina 3B', owner: 'C. Fernández', status: 'Asignado' },
+	{ code: 'MON-2210', detail: 'Monitor LG 24"', location: 'Oficina 3B', owner: 'L. Ledesma', status: 'En traslado' },
+	{ code: 'TEL-3391', detail: 'Teléfono IP', location: 'Recepción', owner: 'M. Guzmán', status: 'Asignado' },
+	{ code: 'SLL-0087', detail: 'Silla ergonómica', location: 'Depósito B', owner: '—', status: 'En depósito' },
+	{ code: 'IMP-5520', detail: 'Impresora HP', location: 'Depósito A', owner: '—', status: 'De baja' },
+];
+
+// Trazabilidad de ejemplo para un bien (línea de tiempo)
+const history = [
+	{ date: '2026-11-05', text: 'Cambio de responsable — de L. Ledesma a C. Fernández' },
+	{ date: '2026-10-21', text: 'Traslado — de Depósito A a Oficina 3B' },
+	{ date: '2026-09-14', text: 'Asignación a L. Ledesma' },
+	{ date: '2026-09-01', text: 'Registro del bien en el sistema' },
+];
+
+const badges: Record<string, string> = {
+	Asignado: 'info',
+	'En depósito': 'neutral',
+	'En traslado': 'warning',
+	'De baja': 'danger',
+};
+---
+<System>
+	<div class="page-header">
+		<div>
+			<h1>Movimientos de bienes</h1>
+			<p class="sub">Trazabilidad por bien: registro, asignación, traslado, actualización y baja.</p>
+		</div>
+		<div class="actions">
+			<button type="button" class="btn btn-primary">Nuevo movimiento</button>
+			<button
+				type="button"
+				class="btn"
+				aria-disabled={!canExport || undefined}
+				disabled={!canExport}
+				title={!canExport ? 'Tu rol no puede exportar reportes' : undefined}
+			>
+				Exportar
+			</button>
+		</div>
+	</div>
+
+	<div class="card">
+		<div class="table-wrap">
+			<table class="table">
+				<thead>
+					<tr>
+						<th scope="col">Código</th>
+						<th scope="col">Detalle</th>
+						<th scope="col">Ubicación</th>
+						<th scope="col">Responsable</th>
+						<th scope="col">Estado</th>
+						<th scope="col"><span class="sr">Acciones</span></th>
+					</tr>
+				</thead>
+				<tbody>
+					{assets.map((asset) => (
+						<tr>
+							<td><strong>{asset.code}</strong></td>
+							<td>{asset.detail}</td>
+							<td>{asset.location}</td>
+							<td>{asset.owner}</td>
+							<td>
+								<span class={`badge ${badges[asset.status]}`}>{asset.status}</span>
+							</td>
+							<td class="row-actions">
+								<a href="#traceability">Trazabilidad</a>
+								{canRetire && <a href="#" class="retire">Dar de baja</a>}
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
+		<nav class="pagination" aria-label="Paginación de bienes">
+			<span>Página 1 de 65 · 5 de 1.284 bienes</span>
+			<span class="buttons">
+				<button type="button" class="btn" disabled>Anterior</button>
+				<button type="button" class="btn">Siguiente</button>
+			</span>
+		</nav>
+	</div>
+
+	<section class="card" id="traceability" aria-label="Línea de tiempo del bien NB-1042">
+		<h2>Trazabilidad — NB-1042</h2>
+		<ol class="timeline">
+			{
+				history.map((step) => (
+					<li>
+						<span class="date">{step.date}</span>
+						<span>{step.text}</span>
+					</li>
+				))
+			}
+		</ol>
+	</section>
+
+	<style>
+		.page-header {
+			align-items: start;
+			display: flex;
+			flex-wrap: wrap;
+			gap: 1rem;
+			justify-content: space-between;
+			margin-bottom: 1rem;
+		}
+
+		.actions {
+			display: inline-flex;
+			gap: 0.5rem;
+		}
+
+		.row-actions {
+			display: flex;
+			gap: 0.75rem;
+			white-space: nowrap;
+		}
+
+		.retire {
+			color: var(--danger);
+		}
+
+		.buttons {
+			display: inline-flex;
+			gap: 0.5rem;
+		}
+
+		.timeline {
+			list-style: none;
+			margin: 0;
+			padding: 0 0 0 0.25rem;
+			display: grid;
+			gap: 0.75rem;
+		}
+
+		.timeline li {
+			border-left: 2px solid var(--accent);
+			padding: 0 0 0.25rem 0.9rem;
+			display: grid;
+			gap: 0.1rem;
+			font-size: 0.9rem;
+		}
+
+		.timeline .date {
+			color: var(--muted);
+			font-size: 0.8rem;
+		}
+
+		.card + .card {
+			margin-top: 1rem;
+		}
+	</style>
+</System>

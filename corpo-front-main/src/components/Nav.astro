@@ -1,0 +1,82 @@
+---
+/**
+ * Navegación lateral generada desde la matriz de permisos:
+ * el rol nunca ve secciones a las que no puede acceder.
+ */
+import { sectionsFor, type Role } from "../data/users";
+
+const { role, active } = Astro.props as { role: Role; active: string };
+const sections = sectionsFor(role);
+
+console.log("data:", sections);
+---
+
+<nav aria-label="Secciones del sistema">
+    <ul class="nav">
+        {sections.map(
+            (section) =>
+                section.name !== "Config" && (
+                    <li>
+                        <a
+                            href={section.path}
+                            aria-current={
+                                active === section.path ? "page" : undefined
+                            }
+                        >
+                            {section.name}
+                        </a>
+                    </li>
+                ),
+        )}
+    </ul>
+
+    <div class="bottom-nav">
+        <ul class="nav">
+            <li>
+                <a
+                    href={sections.at(-1)?.path}
+                    aria-current={active === "config" ? "page" : undefined}
+                >
+                    Config
+                </a>
+            </li>
+            <li>
+                <a title="">Exit</a>
+            </li>
+        </ul>
+    </div>
+</nav>
+
+<style>
+    .nav {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.25rem;
+    }
+
+    .nav a {
+        display: block;
+        padding: 0.5rem 0.75rem;
+        border-radius: var(--radius);
+        color: var(--fg);
+        text-decoration: none;
+        font-size: 0.95rem;
+    }
+
+    .nav a:hover {
+        background: var(--bg);
+    }
+
+    .nav a[aria-current="page"] {
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+    .bottom-nav {
+        position: absolute;
+        bottom: 0;
+    }
+</style>

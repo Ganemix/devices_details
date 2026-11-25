@@ -1,0 +1,331 @@
+---
+import Layout from "../layouts/Layout.astro";
+
+// Esta página obtiene el dispositivo por UUID desde la API externa usando JavaScript en el navegador.
+// URL de la API (ngrok): se usa para login y consulta de datos.
+const API_BASE = "https://claudia-untallowed-makayla.ngrok-free.dev";
+---
+
+<Layout title="Detalles del dispositivo">
+	<main>
+		<div class="contenedor">
+			<h1>Detalles del dispositivo</h1>
+			<p id="estado" class="estado">Cargando información del dispositivo...</p>
+			<div id="contenido" class="contenido" hidden></div>
+		</div>
+	</main>
+</Layout>
+
+<style>
+	main {
+		min-height: 100vh;
+		display: flex;
+		justify-content: center;
+		align-items: flex-start;
+		padding: 2rem 0;
+		box-sizing: border-box;
+	}
+
+	.contenedor {
+		width: 60vw;
+		min-width: 320px;
+		max-width: 1100px;
+	}
+
+	h1 {
+		margin: 0 0 1rem;
+		font-size: 1.75rem;
+	}
+
+	.estado {
+		margin: 0;
+		padding: 1rem 1.25rem;
+		background: #fff;
+		border: 1px solid #d1d5db;
+		border-radius: 8px;
+		color: #374151;
+	}
+
+	.estado.error {
+		border-color: #fca5a5;
+		background: #fef2f2;
+		color: #991b1b;
+	}
+
+	.contenido :global(.recuadro) {
+		background: #fff;
+		border: 1px solid #d1d5db;
+		border-radius: 8px;
+		padding: 1rem 1.25rem;
+		margin-bottom: 1rem;
+	}
+
+	.contenido :global(.recuadro h2) {
+		margin: 0 0 0.75rem;
+		font-size: 1.1rem;
+		border-bottom: 1px solid #e5e7eb;
+		padding-bottom: 0.5rem;
+	}
+
+	.contenido :global(.grid-campos) {
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem 1.25rem;
+	}
+
+	.contenido :global(.campo) {
+		display: grid;
+		gap: 0.2rem;
+	}
+
+	.contenido :global(dt) {
+		font-weight: 600;
+		font-size: 0.9rem;
+		color: #374151;
+	}
+
+	.contenido :global(dd) {
+		margin: 0;
+		font-size: 0.98rem;
+		color: #111827;
+		word-break: break-word;
+	}
+
+	.contenido :global(.sin-datos) {
+		margin: 0;
+		color: #6b7280;
+		font-style: italic;
+	}
+
+	@media (max-width: 900px) {
+		.contenedor {
+			width: 92vw;
+		}
+
+		.contenido :global(.grid-campos) {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>
+
+<script define:vars={{ API_BASE }}>
+	const estadoEl = document.getElementById("estado");
+	const contenidoEl = document.getElementById("contenido");
+
+	function setEstado(mensaje, esError = false) {
+		estadoEl.textContent = mensaje;
+		estadoEl.classList.toggle("error", esError);
+		estadoEl.hidden = false;
+	}
+
+	function tieneValor(valor) {
+		if (valor === null || valor === undefined) return false;
+		if (typeof valor === "string") return valor.trim() !== "";
+		if (Array.isArray(valor)) return valor.length > 0;
+		return true;
+	}
+
+	function escaparHtml(texto) {
+		return String(texto)
+			.replaceAll("&", "&amp;")
+			.replaceAll("<", "&lt;")
+			.replaceAll(">", "&gt;")
+			.replaceAll('"', "&quot;")
+			.replaceAll("'", "&#039;");
+	}
+
+	function construirSecciones(device, moduleName) {
+		const detail = device.detail || {};
+
+		return [
+			{
+				titulo: "Identificación",
+				campos: [
+					{ etiqueta: "Nombre", valor: device.name },
+					{ etiqueta: "Módulo", valor: moduleName || device.module_name },
+					{ etiqueta: "Departamento", valor: device.department_name },
+					{ etiqueta: "Área", valor: device.coordination_name },
+					{ etiqueta: "Tipo de equipo", valor: device.category_name },
+					{ etiqueta: "Marca", valor: device.brand_name },
+					{ etiqueta: "Modelo", valor: device.model },
+					{ etiqueta: "Nº de bien", valor: device.government_property },
+					{ etiqueta: "Nº de serie / original", valor: device.serial_number },
+				],
+			},
+			{
+				titulo: "Equipo",
+				campos: [
+					{ etiqueta: "Procesador", valor: detail.processor },
+					{ etiqueta: "Memoria (RAM)", valor: detail.memory_ram },
+					{ etiqueta: "Almacenamiento", valor: detail.storage_size },
+					{ etiqueta: "Sistema operativo", valor: device.operating_system || detail.operating_system },
+					{ etiqueta: "Entrada de video", valor: detail.input_video },
+					{ etiqueta: "Puerto de entrada", valor: detail.input_port },
+				],
+			},
+			{
+				titulo: "Red",
+				campos: [
+					// Se muestran ambas MAC si existen; si falta una, se muestra la otra.
+					{ etiqueta: "IP", valor: detail.ip_address },
+					{ etiqueta: "MAC Ethernet", valor: detail.mac_ethernet },
+					{ etiqueta: "MAC WiFi", valor: detail.mac_wifi },
+				],
+			},
+			{
+				titulo: "Gestión",
+				campos: [
+					{ etiqueta: "Estado", valor: device.status },
+					{ etiqueta: "Fecha de registro", valor: device.date_register },
+					{ etiqueta: "Observaciones", valor: device.observation },
+				],
+			},
+		]
+			.map((seccion) => ({
+				...seccion,
+				campos: seccion.campos.filter((campo) => tieneValor(campo.valor)),
+			}))
+			// Secciones no aplicables se ocultan (si no tienen campos con datos)
+			.filter((seccion) => seccion.campos.length > 0);
+	}
+
+	function renderizarDispositivo(device, moduleName) {
+		const secciones = construirSecciones(device, moduleName);
+		if (secciones.length === 0) {
+			contenidoEl.innerHTML = '<section class="recuadro"><p class="sin-datos">Sin datos disponibles para este dispositivo.</p></section>';
+		} else {
+			contenidoEl.innerHTML = secciones
+				.map((seccion) => {
+					const camposHtml = seccion.campos.length
+						? `<dl class="grid-campos">${seccion.campos
+								.map(
+									(campo) => `
+							<div class="campo">
+								<dt>${escaparHtml(campo.etiqueta)}</dt>
+								<dd>${escaparHtml(campo.valor)}</dd>
+							</div>`
+								)
+								.join("")}</dl>`
+						: '<p class="sin-datos">Sin datos</p>';
+
+					return `
+					<section class="recuadro" aria-label="${escaparHtml(seccion.titulo)}">
+						<h2>${escaparHtml(seccion.titulo)}</h2>
+						${camposHtml}
+					</section>`;
+				})
+				.join("");
+		}
+
+		estadoEl.hidden = true;
+		contenidoEl.hidden = false;
+	}
+
+	async function apiFetch(path, options = {}) {
+		const headers = new Headers(options.headers || {});
+		headers.set("Accept", "application/json");
+		headers.set("ngrok-skip-browser-warning", "true");
+		return fetch(`${API_BASE}${path}`, { ...options, headers });
+	}
+
+	async function obtenerToken() {
+		// Nota: credenciales de acceso al backend (entorno de prueba). Ajustar según integración real.
+		const res = await apiFetch("/api/v1/auth/login", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				email: "admin@corpo.com",
+				password: "Admin123*",
+			}),
+		});
+		const json = await res.json().catch(() => ({}));
+		if (!res.ok || json.status !== "success" || !json.data?.token) {
+			throw new Error(json.message || "No se pudo autenticar con la API.");
+		}
+		return json.data.token;
+	}
+
+	async function obtenerDispositivo(uuid, token) {
+		const res = await apiFetch(`/api/v1/devices/${encodeURIComponent(uuid)}`, {
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		const json = await res.json().catch(() => ({}));
+		if (!res.ok || json.status !== "success") {
+			throw new Error(json.message || "No se pudo obtener el dispositivo.");
+		}
+		return json.data;
+	}
+
+	async function obtenerLista(path, token) {
+		const res = await apiFetch(path, {
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		const json = await res.json().catch(() => ({}));
+		if (!res.ok || json.status !== "success") return [];
+		return Array.isArray(json.data) ? json.data : [];
+	}
+
+	function buscarPorId(lista, id) {
+		if (!id) return null;
+		return lista.find((item) => item.uuid === id || item.id === id) || null;
+	}
+
+	function resolverNombreModulo(device, coordinations, departments, modules) {
+		// Jerarquía esperada: Módulo -> Departamento(module_fk) -> Coordinación(department_fk) -> Dispositivo(coordination_fk)
+		const coordination =
+			buscarPorId(coordinations, device.coordination_fk) ||
+			coordinations.find((c) => tieneValor(device.coordination_name) && c.name === device.coordination_name) ||
+			null;
+
+		const department =
+			buscarPorId(departments, device.department_fk || coordination?.department_fk) ||
+			departments.find((d) => tieneValor(device.department_name) && d.name === device.department_name) ||
+			null;
+
+		const module = buscarPorId(modules, department?.module_fk) || null;
+		return module?.name || null;
+	}
+
+	async function obtenerNombreModulo(device, token) {
+		try {
+			const [coordinations, departments, modules] = await Promise.all([
+				obtenerLista("/api/v1/coordinations", token),
+				obtenerLista("/api/v1/departments", token),
+				obtenerLista("/api/v1/modules", token),
+			]);
+			return resolverNombreModulo(device, coordinations, departments, modules);
+		} catch (error) {
+			console.warn("No se pudo resolver el módulo del dispositivo:", error);
+			return null;
+		}
+	}
+
+	async function iniciar() {
+		const params = new URLSearchParams(window.location.search);
+		const uuid = params.get("uuid") || params.get("id") || params.get("pk");
+
+		if (!uuid) {
+			setEstado("No se indicó el identificador del dispositivo (UUID). Usa un enlace con ?uuid=<id>.", true);
+			return;
+		}
+
+		try {
+			const token = await obtenerToken();
+			const device = await obtenerDispositivo(uuid, token);
+			if (!device) {
+				setEstado("No se encontró información para el dispositivo solicitado.", true);
+				return;
+			}
+
+			// Intenta resolver "Módulo" desde la jerarquía organizacional.
+			const moduleName = await obtenerNombreModulo(device, token);
+			renderizarDispositivo(device, moduleName);
+		} catch (error) {
+			console.error(error);
+			setEstado(`Error al cargar el dispositivo: ${error.message}`, true);
+		}
+	}
+
+	iniciar();
+</script>

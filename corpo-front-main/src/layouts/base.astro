@@ -1,0 +1,22 @@
+---
+/**
+ * Layout mínimo HTML: documento, head y slot.
+ * Todo el sistema (login y app) pasa por acá.
+ */
+import '../styles/base.css';
+
+const { title } = Astro.props;
+---
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="generator" content={Astro.generator} />
+		<title>{title} · Sistema de Bienes</title>
+	</head>
+	<body>
+		<slot />
+	</body>
+</html>

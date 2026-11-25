@@ -1,0 +1,22 @@
+---
+/**
+ * Estado de acceso restringido: se muestra cuando el rol actual
+ * no tiene permiso sobre la sección solicitada.
+ */
+const { section } = Astro.props as { section: string };
+---
+<div class="card denial" role="alert">
+	<h2>Acceso restringido</h2>
+	<p>
+		Tu rol no tiene permiso para ver la sección <strong>{section}</strong>. Si necesitás
+		acceso, solicitalo al administrador del sistema.
+	</p>
+	<a class="btn" href="/panel">Volver al panel</a>
+</div>
+
+<style>
+	.denial {
+		max-width: 32rem;
+		border-color: var(--danger);
+	}
+</style>
