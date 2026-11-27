@@ -61,10 +61,13 @@ const API_BASE = "https://claudia-untallowed-makayla.ngrok-free.dev";
 	}
 
 	.contenido :global(.recuadro h2) {
-		margin: 0 0 0.75rem;
+		margin: -1rem -1.25rem 0.75rem;
 		font-size: 1.1rem;
-		border-bottom: 1px solid #e5e7eb;
-		padding-bottom: 0.5rem;
+		background: #1540b5;
+		color: #fff;
+		padding: 0.55rem 1rem;
+		border-radius: 8px 8px 0 0;
+		border: none;
 	}
 
 	.contenido :global(.grid-campos) {
@@ -142,13 +145,13 @@ const API_BASE = "https://claudia-untallowed-makayla.ngrok-free.dev";
 			{
 				titulo: "Identificación",
 				campos: [
-					{ etiqueta: "Nombre", valor: device.name },
-					{ etiqueta: "Módulo", valor: moduleName || device.module_name },
-					{ etiqueta: "Departamento", valor: device.department_name },
-					{ etiqueta: "Área", valor: device.coordination_name },
-					{ etiqueta: "Tipo de equipo", valor: device.category_name },
-					{ etiqueta: "Marca", valor: device.brand_name },
-					{ etiqueta: "Modelo", valor: device.model },
+					{ etiqueta: "🖥️ Nombre", valor: device.name },
+					{ etiqueta: "🏢 Módulo", valor: moduleName || device.module_name },
+					{ etiqueta: "🏢 Departamento", valor: device.department_name },
+					{ etiqueta: "🏢 Área", valor: device.coordination_name },
+					{ etiqueta: "⚙ Tipo de equipo", valor: device.category_name },
+					{ etiqueta: "⚙ Marca", valor: device.brand_name },
+					{ etiqueta: "⚙ Modelo", valor: device.model },
 					{ etiqueta: "Nº de bien", valor: device.government_property },
 					{ etiqueta: "Nº de serie / original", valor: device.serial_number },
 				],
@@ -156,29 +159,29 @@ const API_BASE = "https://claudia-untallowed-makayla.ngrok-free.dev";
 			{
 				titulo: "Equipo",
 				campos: [
-					{ etiqueta: "Procesador", valor: detail.processor },
-					{ etiqueta: "Memoria (RAM)", valor: detail.memory_ram },
-					{ etiqueta: "Almacenamiento", valor: detail.storage_size },
-					{ etiqueta: "Sistema operativo", valor: device.operating_system || detail.operating_system },
-					{ etiqueta: "Entrada de video", valor: detail.input_video },
-					{ etiqueta: "Puerto de entrada", valor: detail.input_port },
+					{ etiqueta: "⚙ Procesador", valor: detail.processor },
+					{ etiqueta: "⚙ Memoria (RAM)", valor: detail.memory_ram },
+					{ etiqueta: "⚙ Almacenamiento", valor: detail.storage_size },
+					{ etiqueta: "⚙ Sistema operativo", valor: device.operating_system || detail.operating_system },
+					{ etiqueta: "⚙ Entrada de video", valor: detail.input_video },
+					{ etiqueta: "⚙ Puerto de entrada", valor: detail.input_port },
 				],
 			},
 			{
 				titulo: "Red",
 				campos: [
 					// Se muestran ambas MAC si existen; si falta una, se muestra la otra.
-					{ etiqueta: "IP", valor: detail.ip_address },
-					{ etiqueta: "MAC Ethernet", valor: detail.mac_ethernet },
-					{ etiqueta: "MAC WiFi", valor: detail.mac_wifi },
+					{ etiqueta: "📡 IP", valor: detail.ip_address },
+					{ etiqueta: "📡 MAC Ethernet", valor: detail.mac_ethernet },
+					{ etiqueta: "📡 MAC WiFi", valor: detail.mac_wifi },
 				],
 			},
 			{
 				titulo: "Gestión",
 				campos: [
-					{ etiqueta: "Estado", valor: device.status },
-					{ etiqueta: "Fecha de registro", valor: device.date_register },
-					{ etiqueta: "Observaciones", valor: device.observation },
+					{ etiqueta: "🛠️ Estado", valor: device.status },
+					{ etiqueta: "📅 Fecha de registro", valor: device.date_register },
+					{ etiqueta: "📝 Observaciones", valor: device.observation },
 				],
 			},
 		]
@@ -247,14 +250,35 @@ const API_BASE = "https://claudia-untallowed-makayla.ngrok-free.dev";
 	}
 
 	async function obtenerDispositivo(uuid, token) {
-		const res = await apiFetch(`/api/v1/devices/${encodeURIComponent(uuid)}`, {
+		// Intenta primero con query parameter (formato que confirmamos que funciona):
+		// GET /api/v1/devices?uuid=...
+		let res = await apiFetch(`/api/v1/devices?uuid=${encodeURIComponent(uuid)}`, {
 			headers: { Authorization: `Bearer ${token}` },
 		});
+
+		// Fallback: si da 404, intenta con path parameter:
+		// GET /api/v1/devices/{uuid}
+		if (res.status === 404) {
+			res = await apiFetch(`/api/v1/devices/${encodeURIComponent(uuid)}`, {
+				headers: { Authorization: `Bearer ${token}` },
+			});
+		}
+
 		const json = await res.json().catch(() => ({}));
 		if (!res.ok || json.status !== "success") {
 			throw new Error(json.message || "No se pudo obtener el dispositivo.");
 		}
-		return json.data;
+
+		// Si la respuesta es un array (query parameter), buscar el dispositivo por uuid
+		let data = json.data;
+		if (Array.isArray(data)) {
+			data = data.find((d) => d.uuid === uuid) || null;
+			if (!data) {
+				throw new Error("No se encontró el dispositivo.");
+			}
+		}
+
+		return data;
 	}
 
 	async function obtenerLista(path, token) {
